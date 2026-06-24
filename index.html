@@ -1,0 +1,146 @@
+ <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Korean - Bangla - English Vocab Platform</title>
+    <link href="https://jsdelivr.net" rel="stylesheet">
+    <style>
+        .pronun-badge { background-color: #f0f4f8; color: #2c3e50; border-radius: 6px; padding: 6px 12px; font-size: 0.9rem; border: 1px solid #e2e8f0; }
+        .sentence-section { background-color: #fdfdfd; border-left: 5px solid #198754; padding: 15px; border-radius: 4px; box-shadow: inset 0 0 4px rgba(0,0,0,0.02); }
+        .card { border: 1px solid #e9ecef; border-radius: 12px; transition: transform 0.2s; }
+        .card:hover { transform: translateY(-2px); }
+    </style>
+</head>
+<body class="bg-light">
+
+    <div class="container my-5" style="max-width: 850px;">
+        <div class="text-center mb-5">
+            <h1 class="display-5 fw-bold text-success">한국어 Vocabulary Platform</h1>
+            <p class="text-muted">Korean ➔ Bangla ➔ English Dictionary with Voice & Sentences</p>
+        </div>
+        
+        <input type="text" id="searchBar" class="form-control form-control-lg mb-4 shadow-sm border-2 border-success" placeholder="🔍 Search words, pronunciations, meanings, or sentences...">
+
+        <div id="vocabContainer" class="row g-4">
+            <div class="text-center py-5">
+                <div class="spinner-border text-success" role="status"></div>
+                <div class="mt-2 text-muted">Connecting to Google Sheets database...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // PASTE YOUR GOOGLE SHEETS CSV URL INSIDE THE SINGLE QUOTES BELOW:
+        const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQxsDdwKQnuNlbSVJo2AbPra85osQM8rQxXT1VFLhZeAuBg6Vc-fiMZcA0H0SeMhGHut4OCDd8Akp2W/pub?gid=0&single=true&output=csv';
+
+        let vocabList = [];
+
+        function parseCSV(text) {
+            const lines = [];
+            let row = [""];
+            let inQuotes = false;
+            for (let i = 0; i < text.length; i++) {
+                let c = text[i]; let next = text[i+1];
+                if (c === '"') {
+                    if (inQuotes && next === '"') { row[row.length - 1] += '"'; i++; }
+                    else { inQuotes = !inQuotes; }
+                } else if (c === ',' && !inQuotes) { row.push(''); }
+                else if ((c === '\r' || c === '\n') && !inQuotes) {
+                    if (c === '\r' && next === '\n') { i++; }
+                    lines.push(row); row = [''];
+                } else { row[row.length - 1] += c; }
+            }
+            if (row.length > 1 || row !== '') lines.push(row);
+            const headers = lines[0].map(h => h.trim().toLowerCase());
+            const result = [];
+            for (let i = 1; i < lines.length; i++) {
+                const currentline = lines[i];
+                if (currentline.length < headers.length) continue;
+                const obj = {};
+                headers.forEach((header, index) => {
+                    obj[header] = currentline[index] ? currentline[index].trim() : '';
+                });
+                result.push(obj);
+            }
+            return result;
+        }
+
+        function speakKorean(text) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'ko-KR';
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function displayCards(data) {
+            const container = document.getElementById('vocabContainer');
+            container.innerHTML = '';
+            if (data.length === 0) {
+                container.innerHTML = '<div class="text-center text-muted py-5 fs-5">No matching vocabulary found.</div>';
+                return;
+            }
+            data.forEach(item => {
+                let sentenceHTML = '';
+                if (item.kr_sentence) {
+                    sentenceHTML = `
+                        <div class="sentence-section mt-3">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="badge bg-success">Example Sentence</span>
+                                <button class="btn btn-sm btn-light border py-0" onclick="speakKorean('${item.kr_sentence.replace(/'/g, "\\'")}')">🔊 Listen</button>
+                            </div>
+                            <div class="fs-5 fw-bold text-dark mb-1">${item.kr_sentence}</div>
+                            <div class="text-muted small mb-2">Pronun: <em>${item.kr_sentence_eng_pronun || ''}</em></div>
+                            <div class="text-secondary small"><strong>English/Bangla Meaning:</strong> ${item.eng_sentence || ''}</div>
+                        </div>
+                    `;
+                }
+
+                const card = document.createElement('div');
+                card.className = 'col-12';
+                card.innerHTML = `
+                    <div class="card shadow-sm border-0">
+                        <div class="card-body p-4">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div>
+                                    <span class="badge bg-secondary mb-2">${item.category || 'General'}</span>
+                                    <h2 class="card-title text-primary fw-bold m-0 display-6">${item.korean}</h2>
+                                </div>
+                                <button class="btn btn-outline-primary btn-lg rounded-pill px-4" onclick="speakKorean('${item.korean}')">🔊 Word</button>
+                            </div>
+                            <div class="row g-2 mb-3">
+                                <div class="col-6"><div class="pronun-badge"><strong>Eng Pronun:</strong> ${item.eng_pronun || ''}</div></div>
+                                <div class="col-6"><div class="pronun-badge"><strong>Bangla Pronun:</strong> ${item.bangla_pronun || ''}</div></div>
+                            </div>
+                            <div class="row bg-light border rounded p-3 mx-0 g-2">
+                                <div class="col-6 border-end"><strong>English Meaning:</strong><br>${item.eng_meaning || ''}</div>
+                                <div class="col-6 ps-3"><strong>Bangla Meaning:</strong><br>${item.bangla_meaning || ''}</div>
+                            </div>
+                            ${sentenceHTML}
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        fetch(SHEET_CSV_URL)
+            .then(response => response.text())
+            .then(csvText => { vocabList = parseCSV(csvText); displayCards(vocabList); })
+            .catch(error => { document.getElementById('vocabContainer').innerHTML = '<div class="alert alert-danger mx-3">Error loading database. Check your published CSV link inside the code.</div>'; });
+
+        document.getElementById('searchBar').addEventListener('input', (e) => {
+            const query = e.target.value.toLowerCase();
+            const filtered = vocabList.filter(item => 
+                (item.korean && item.korean.toLowerCase().includes(query)) ||
+                (item.eng_pronun && item.eng_pronun.toLowerCase().includes(query)) ||
+                (item.bangla_pronun && item.bangla_pronun.toLowerCase().includes(query)) ||
+                (item.eng_meaning && item.eng_meaning.toLowerCase().includes(query)) ||
+                (item.bangla_meaning && item.bangla_meaning.toLowerCase().includes(query)) ||
+                (item.kr_sentence && item.kr_sentence.toLowerCase().includes(query)) ||
+                (item.eng_sentence && item.eng_sentence.toLowerCase().includes(query))
+            );
+            displayCards(filtered);
+        });
+    </script>
+</body>
+</html>
